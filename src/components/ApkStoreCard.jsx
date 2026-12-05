@@ -81,7 +81,7 @@ export default function ApkStoreCard({ app }) {
           <ApkDownloadButton app={app} compact stopPropagation navigateOnly detailPath={detailPath} />
         </div>
       </article>
-      <BannerAds />
+      <BannerAds appSlug={app.slug} />
     </>
   )
 }

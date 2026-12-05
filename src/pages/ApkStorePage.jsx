@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import ApkStoreCard from '../components/ApkStoreCard.jsx'
 import Breadcrumbs from '../components/Breadcrumbs.jsx'
 import { fetchApkStore, getCachedApks } from '../data/apkStore.js'
@@ -14,6 +14,8 @@ export default function ApkStorePage() {
   const [error, setError] = useState('')
   const width = useViewportWidth()
   const { isTiny, isDesktop } = getApkLayout(width)
+  const listRef = useRef(null)
+  const scrolledRef = useRef(false)
 
   const breadcrumbItems = [
     { name: 'Home', path: '/' },
@@ -47,6 +49,22 @@ export default function ApkStorePage() {
     }
   }, [])
 
+  // Automatically scroll to the last application card when the store page
+  // loads. Runs once after the list has rendered; does not repeat after the
+  // user manually scrolls.
+  useEffect(() => {
+    if (loading || error || apps.length === 0 || scrolledRef.current) return
+    const frame = requestAnimationFrame(() => {
+      const cards = listRef.current?.querySelectorAll('article')
+      if (cards && cards.length > 0) {
+        const lastCard = cards[cards.length - 1]
+        lastCard.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        scrolledRef.current = true
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [apps, loading, error])
+
   const pageStyle = {
     width: '100%',
     minWidth: 0,
@@ -74,7 +92,7 @@ export default function ApkStorePage() {
         {loading ? <p style={stateStyle} role="status">Loading applications…</p> : null}
         {error ? <p style={errorStyle} role="alert">{error}</p> : null}
         {!loading && !error ? (
-          <div style={listStyle} aria-label="Application listings">
+          <div ref={listRef} style={listStyle} aria-label="Application listings">
             {apps.map((app) => (
               <ApkStoreCard key={app.slug} app={app} />
             ))}
