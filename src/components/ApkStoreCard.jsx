@@ -2,6 +2,7 @@
 import { Link } from 'react-router-dom'
 import { getFallbackIcon } from '../data/apkStore.js'
 import ApkDownloadButton from './ApkDownloadButton.jsx'
+import BannerAds from './BannerAds.jsx'
 import useViewportWidth from './useViewportWidth.js'
 import { apkColors, getApkLayout } from './apkStoreStyles.js'
 
@@ -55,29 +56,32 @@ export default function ApkStoreCard({ app }) {
   const ctaStyle = { marginTop: '0.75rem', paddingLeft: `calc(${iconSize}px + 0.9rem)`, minWidth: 0 }
 
   return (
-    <article style={cardStyle} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
-      <Link style={mainStyle} to={detailPath} aria-label={`Open ${app.title} details`}>
-        <img
-          style={iconStyle}
-          src={app.icon}
-          alt={`${app.title} app icon`}
-          width={iconSize}
-          height={iconSize}
-          loading="lazy"
-          decoding="async"
-          onError={(e) => {
-            e.currentTarget.onerror = null
-            e.currentTarget.src = getFallbackIcon(app.title)
-          }}
-        />
-        <div style={contentStyle}>
-          <h2 style={titleStyle}>{app.title}</h2>
-          <p style={sizeStyle}>{app.size}</p>
+    <>
+      <article style={cardStyle} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+        <Link style={mainStyle} to={detailPath} aria-label={`Open ${app.title} details`}>
+          <img
+            style={iconStyle}
+            src={app.icon}
+            alt={`${app.title} app icon`}
+            width={iconSize}
+            height={iconSize}
+            loading="lazy"
+            decoding="async"
+            onError={(e) => {
+              e.currentTarget.onerror = null
+              e.currentTarget.src = getFallbackIcon(app.title)
+            }}
+          />
+          <div style={contentStyle}>
+            <h2 style={titleStyle}>{app.title}</h2>
+            <p style={sizeStyle}>{app.size}</p>
+          </div>
+        </Link>
+        <div style={ctaStyle}>
+          <ApkDownloadButton app={app} compact stopPropagation navigateOnly detailPath={detailPath} />
         </div>
-      </Link>
-      <div style={ctaStyle}>
-        <ApkDownloadButton app={app} compact stopPropagation navigateOnly detailPath={detailPath} />
-      </div>
-    </article>
+      </article>
+      <BannerAds appSlug={app.slug} />
+    </>
   )
 }
