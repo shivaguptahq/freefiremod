@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DownloadIcon, CloseIcon } from './Icons.jsx'
-import { openDirectLink } from './adManager.js'
+import { SMARTLINK_URL } from './adManager.js'
 
 // Direct-link advertisement URL is configured in src/components/adManager.js
 // (AD_PLAN.sources.smartlink = https://ardance.org/4/16b41d6a8c2c73210625a87df50eebd2)
-// and opened via openDirectLink() below.
+// SMARTLINK_URL is the single shared configuration used by every APK detail page.
 const UNLOCK_SECONDS = 30
 
 function unlockKey(slug) {
@@ -47,16 +47,29 @@ function remainingSeconds(slug) {
 
 export default function DownloadContinueButton({ compact = false, slug }) {
   const [modalOpen, setModalOpen] = useState(false)
+  // `started` reflects whether an unlock session exists for this APK (read from
+  // localStorage). It is used only for UI state: showing the disabled
+  // "Session in progress…" button and preventing duplicate ad clicks.
   const [started, setStarted] = useState(() => readClickedAt(slug) != null)
+  // `countdownStarted` is set to true ONLY when the user clicks the sponsored
+  // advertisement button. The countdown timer never starts on page load, popup
+  // open, close, or refresh — only on an explicit ad click.
+  const [countdownStarted, setCountdownStarted] = useState(false)
   const [remaining, setRemaining] = useState(UNLOCK_SECONDS)
+
+  // Guards against multiple ad openings from a single / rapid double click.
+  const isOpeningRef = useRef(false)
 
   const unlocked = isUnlocked(slug)
 
+  // Countdown display timer: runs ONLY after the user clicks VISIT SPONSORED AD
+  // & UNLOCK APK (countdownStarted set in handleVisit). It never starts from a
+  // restored session, page load, or popup open/close.
   useEffect(() => {
-    if (unlocked || !started) return undefined
+    if (!countdownStarted || unlocked) return undefined
     const timer = setInterval(() => setRemaining(remainingSeconds(slug)), 1000)
     return () => clearInterval(timer)
-  }, [slug, started, unlocked])
+  }, [countdownStarted, unlocked, slug])
 
   const baseStyle = {
     display: 'inline-flex',
@@ -207,18 +220,37 @@ export default function DownloadContinueButton({ compact = false, slug }) {
     setModalOpen(false)
   }
 
-  // Opens the direct-link advertisement synchronously inside the user click
-  // event (avoids popup blockers), records the unlock timestamp, then closes
-  // the popup. Guarded so a second click cannot re-trigger the ad.
+  // Opens the shared direct-link advertisement URL synchronously inside the user
+  // click event (avoids popup blockers), records the unlock timestamp, then
+  // closes the popup. A ref guard prevents multiple opens from one click.
   function handleVisit() {
+    if (isOpeningRef.current) return
+    isOpeningRef.current = true
+    setTimeout(() => {
+      isOpeningRef.current = false
+    }, 1000)
+
+    // A session is already in progress for this APK: do not re-trigger the ad.
     if (started) {
       closeModal()
       return
     }
+
     const now = Date.now()
     writeClickedAt(slug, now)
     setStarted(true)
-    openDirectLink()
+    setCountdownStarted(true)
+
+    // Open the exact shared direct-link URL in a new tab, keeping the original
+    // APK page available. openDirectLink() is deliberately NOT used here because
+    // its once-per-session cap (ads:directlink) would block the ad on every APK
+    // after the first one in a session.
+    try {
+      window.open(SMARTLINK_URL, '_blank', 'noopener,noreferrer')
+    } catch {
+      // Popup blocked or window.open failed; the click was still handled.
+    }
+
     closeModal()
   }
 
