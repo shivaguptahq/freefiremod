@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { DownloadIcon, CloseIcon } from './Icons.jsx'
 import { SMARTLINK_URL } from './adManager.js'
 
-// Direct-link advertisement URL is configured in src/components/adManager.js
-// (AD_PLAN.sources.smartlink = https://ardance.org/4/16b41d6a8c2c73210625a87df50eebd2)
-// SMARTLINK_URL is the single shared configuration used by every APK detail page.
-const UNLOCK_SECONDS = 30
+// Shared direct-link advertisement URL, configured once in
+// src/components/adManager.js (AD_PLAN.sources.smartlink).
+// Used by every APK detail page identically.
+const WAIT_SECONDS = 30
+const UNLOCK_WINDOW_SECONDS = 5
+const TOTAL_WINDOW_SECONDS = WAIT_SECONDS + UNLOCK_WINDOW_SECONDS
 
 function unlockKey(slug) {
   return `apk_unlock_${slug}`
@@ -32,44 +34,45 @@ function writeClickedAt(slug, ts) {
   }
 }
 
-function isUnlocked(slug) {
-  const clickedAt = readClickedAt(slug)
-  if (!clickedAt) return false
-  return Date.now() - clickedAt >= UNLOCK_SECONDS * 1000
-}
-
-function remainingSeconds(slug) {
-  const clickedAt = readClickedAt(slug)
-  if (!clickedAt) return UNLOCK_SECONDS
-  const remaining = UNLOCK_SECONDS - (Date.now() - clickedAt) / 1000
-  return Math.max(0, Math.ceil(remaining))
+// Derive the session phase purely from the stored clickedAt timestamp.
+// - initial : no ad click yet
+// - waiting : ad clicked, 30-second requirement not yet met
+// - unlocked: 30-second requirement met, 5-second download window active
+// - expired : 5-second window elapsed; user must click the ad again
+function getSession(clickedAt) {
+  if (!clickedAt) return { phase: 'initial', clickedAt: null, elapsed: 0 }
+  const elapsed = Date.now() - clickedAt
+  if (elapsed < WAIT_SECONDS * 1000) {
+    return { phase: 'waiting', clickedAt, elapsed }
+  }
+  if (elapsed < TOTAL_WINDOW_SECONDS * 1000) {
+    return { phase: 'unlocked', clickedAt, elapsed }
+  }
+  return { phase: 'expired', clickedAt, elapsed }
 }
 
 export default function DownloadContinueButton({ compact = false, slug }) {
-  const [modalOpen, setModalOpen] = useState(false)
-  // `started` reflects whether an unlock session exists for this APK (read from
-  // localStorage). It is used only for UI state: showing the disabled
-  // "Session in progress…" button and preventing duplicate ad clicks.
-  const [started, setStarted] = useState(() => readClickedAt(slug) != null)
-  // `countdownStarted` is set to true ONLY when the user clicks the sponsored
-  // advertisement button. The countdown timer never starts on page load, popup
-  // open, close, or refresh — only on an explicit ad click.
-  const [countdownStarted, setCountdownStarted] = useState(false)
-  const [remaining, setRemaining] = useState(UNLOCK_SECONDS)
+  const [clickedAt, setClickedAt] = useState(() => readClickedAt(slug))
+  // Forces a re-render every second while there is an active session so the
+  // UI transitions: waiting -> unlocked -> expired at the exact right moments.
+  const [_tick, setTick] = useState(0)
+  // Transient guard: prevents duplicate ad opens from a single / rapid double
+  // click. Reset after 1 second. Does NOT permanently disable the button.
+  const isProcessingRef = useRef(false)
 
-  // Guards against multiple ad openings from a single / rapid double click.
-  const isOpeningRef = useRef(false)
+  const session = getSession(clickedAt)
+  const unlocked = session.phase === 'unlocked'
+  const waiting = session.phase === 'waiting'
 
-  const unlocked = isUnlocked(slug)
-
-  // Countdown display timer: runs ONLY after the user clicks VISIT SPONSORED AD
-  // & UNLOCK APK (countdownStarted set in handleVisit). It never starts from a
-  // restored session, page load, or popup open/close.
+  // Keep the displayed remaining time accurate while the session is active.
   useEffect(() => {
-    if (!countdownStarted || unlocked) return undefined
-    const timer = setInterval(() => setRemaining(remainingSeconds(slug)), 1000)
+    if (!clickedAt) return undefined
+    if (session.phase === 'expired') return undefined
+    const timer = setInterval(() => setTick((t) => t + 1), 1000)
     return () => clearInterval(timer)
-  }, [countdownStarted, unlocked, slug])
+  }, [clickedAt, session.phase])
+
+  const remainingWaitSeconds = Math.max(0, WAIT_SECONDS - Math.ceil(session.elapsed / 1000))
 
   const baseStyle = {
     display: 'inline-flex',
@@ -129,10 +132,10 @@ export default function DownloadContinueButton({ compact = false, slug }) {
     boxSizing: 'border-box',
     boxShadow: '0 20px 40px rgba(2, 6, 23, 0.5)',
     zIndex: 61,
-    transform: modalOpen ? 'scale(1)' : 'scale(0.95)',
-    opacity: modalOpen ? 1 : 0,
-    visibility: modalOpen ? 'visible' : 'hidden',
-    pointerEvents: modalOpen ? 'auto' : 'none',
+    transform: 'scale(1)',
+    opacity: 1,
+    visibility: 'visible',
+    pointerEvents: 'auto',
     transition: 'opacity 220ms ease, transform 220ms ease, visibility 220ms ease',
   }
   const headerStyle = {
@@ -189,11 +192,6 @@ export default function DownloadContinueButton({ compact = false, slug }) {
     cursor: 'pointer',
     transition: 'filter 160ms ease, transform 160ms ease',
   }
-  const disabledStyle = {
-    ...primaryStyle,
-    opacity: 0.6,
-    cursor: 'not-allowed',
-  }
 
   function scrollToRealDownload() {
     if (typeof window === 'undefined' || typeof document === 'undefined') return
@@ -216,39 +214,33 @@ export default function DownloadContinueButton({ compact = false, slug }) {
     }
   }
 
+  // Modal visibility state. Kept separate from session so opening/closing the
+  // popup never starts or modifies the countdown.
+  const [modalOpen, setModalOpen] = useState(false)
+
   function closeModal() {
     setModalOpen(false)
   }
 
   // Opens the shared direct-link advertisement URL synchronously inside the user
-  // click event (avoids popup blockers), records the unlock timestamp, then
-  // closes the popup. A ref guard prevents multiple opens from one click.
+  // click event (avoids popup blockers), records the advertisement click
+  // timestamp, then closes the popup. The button is never permanently disabled;
+  // only a 1-second transient guard prevents duplicate opens from one click.
   function handleVisit() {
-    if (isOpeningRef.current) return
-    isOpeningRef.current = true
+    if (isProcessingRef.current) return
+    isProcessingRef.current = true
     setTimeout(() => {
-      isOpeningRef.current = false
+      isProcessingRef.current = false
     }, 1000)
-
-    // A session is already in progress for this APK: do not re-trigger the ad.
-    if (started) {
-      closeModal()
-      return
-    }
 
     const now = Date.now()
     writeClickedAt(slug, now)
-    setStarted(true)
-    setCountdownStarted(true)
+    setClickedAt(now)
 
-    // Open the exact shared direct-link URL in a new tab, keeping the original
-    // APK page available. openDirectLink() is deliberately NOT used here because
-    // its once-per-session cap (ads:directlink) would block the ad on every APK
-    // after the first one in a session.
     try {
       window.open(SMARTLINK_URL, '_blank', 'noopener,noreferrer')
     } catch {
-      // Popup blocked or window.open failed; the click was still handled.
+      // Popup blocked or window.open failed; timestamp already recorded.
     }
 
     closeModal()
@@ -256,10 +248,11 @@ export default function DownloadContinueButton({ compact = false, slug }) {
 
   function handleDownloadClick() {
     if (unlocked) {
+      // Unlocked: scroll to the original actual download button.
       scrollToRealDownload()
       return
     }
-    // Locked: open the unlock modal. No ad is triggered yet.
+    // Locked / expired / initial: open the popup. No ad triggered, no timer.
     setModalOpen(true)
   }
 
@@ -278,10 +271,13 @@ export default function DownloadContinueButton({ compact = false, slug }) {
         <DownloadIcon size={compact ? 16 : 18} />
         <span>{buttonLabel}</span>
       </button>
-      {!unlocked && (
+      {waiting && (
         <p style={hintStyle}>
-          {started ? `Please wait ${remaining} more seconds to unlock this application.` : 'Click to start the 30-second unlock.'}
+          Please wait {remainingWaitSeconds} more seconds to unlock this application.
         </p>
+      )}
+      {!waiting && !unlocked && (
+        <p style={hintStyle}>Click to start the 30-second unlock.</p>
       )}
       {modalOpen && (
         <div
@@ -292,10 +288,7 @@ export default function DownloadContinueButton({ compact = false, slug }) {
           role="dialog"
           aria-modal="true"
         >
-          <div
-            style={cardStyle}
-            onClick={(event) => event.stopPropagation()}
-          >
+          <div style={cardStyle} onClick={(event) => event.stopPropagation()}>
             <div style={headerStyle}>
               <h2 style={modalTitleStyle}>Unlock This Application</h2>
               <button
@@ -311,13 +304,12 @@ export default function DownloadContinueButton({ compact = false, slug }) {
             <p style={instructionStyle}>Return to this page after 30 seconds to unlock your APK download.</p>
             <button
               type="button"
-              style={started && !unlocked ? disabledStyle : primaryStyle}
-              disabled={started && !unlocked}
+              style={primaryStyle}
               onClick={handleVisit}
-              onMouseEnter={(e) => { if (!(started && !unlocked)) e.currentTarget.style.filter = 'brightness(1.06)' }}
-              onMouseLeave={(e) => { if (!(started && !unlocked)) e.currentTarget.style.filter = 'none' }}
+              onMouseEnter={(e) => { e.currentTarget.style.filter = 'brightness(1.06)' }}
+              onMouseLeave={(e) => { e.currentTarget.style.filter = 'none' }}
             >
-              {started && !unlocked ? 'Session in progress…' : 'VISIT SPONSORED AD & UNLOCK APK'}
+              VISIT SPONSORED AD & UNLOCK APK
             </button>
           </div>
         </div>
