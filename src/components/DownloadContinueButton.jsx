@@ -102,10 +102,10 @@ export default function DownloadContinueButton({ compact = false, slug }) {
     alignItems: 'center',
     justifyContent: 'center',
     padding: '1rem',
-    opacity: modalOpen ? 1 : 0,
-    visibility: modalOpen ? 'auto' : 'hidden',
-    pointerEvents: modalOpen ? 'auto' : 'none',
-    transition: 'opacity 220ms ease, visibility 220ms ease',
+    opacity: 1,
+    visibility: 'visible',
+    pointerEvents: 'auto',
+    transition: 'opacity 220ms ease',
   }
   const cardStyle = {
     background: '#0b1933',
@@ -115,9 +115,10 @@ export default function DownloadContinueButton({ compact = false, slug }) {
     width: 'min(100%, 360px)',
     boxSizing: 'border-box',
     boxShadow: '0 20px 40px rgba(2, 6, 23, 0.5)',
-    transform: 'scale(1)',
+    zIndex: 61,
+    transform: modalOpen ? 'scale(1)' : 'scale(0.95)',
     opacity: modalOpen ? 1 : 0,
-    visibility: modalOpen ? 'auto' : 'hidden',
+    visibility: modalOpen ? 'visible' : 'hidden',
     pointerEvents: modalOpen ? 'auto' : 'none',
     transition: 'opacity 220ms ease, transform 220ms ease, visibility 220ms ease',
   }
@@ -250,44 +251,45 @@ export default function DownloadContinueButton({ compact = false, slug }) {
           {started ? `Please wait ${remaining} more seconds to unlock this application.` : 'Click to start the 30-second unlock.'}
         </p>
       )}
-      <div
-        style={overlayStyle}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) closeModal()
-        }}
-        aria-hidden={!modalOpen}
-        role="dialog"
-        aria-modal="true"
-      >
+      {modalOpen && (
         <div
-          style={cardStyle}
-          onClick={(event) => event.stopPropagation()}
+          style={overlayStyle}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeModal()
+          }}
+          role="dialog"
+          aria-modal="true"
         >
-          <div style={headerStyle}>
-            <h2 style={modalTitleStyle}>Unlock This Application</h2>
+          <div
+            style={cardStyle}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div style={headerStyle}>
+              <h2 style={modalTitleStyle}>Unlock This Application</h2>
+              <button
+                type="button"
+                style={closeStyle}
+                onClick={closeModal}
+                aria-label="Close unlock popup"
+              >
+                <CloseIcon size={20} />
+              </button>
+            </div>
+            <p style={descStyle}>Click on the sponsored ad below and wait 30 seconds to unlock this application.</p>
+            <p style={instructionStyle}>Return to this page after 30 seconds to unlock your APK download.</p>
             <button
               type="button"
-              style={closeStyle}
-              onClick={closeModal}
-              aria-label="Close unlock popup"
+              style={started && !unlocked ? disabledStyle : primaryStyle}
+              disabled={started && !unlocked}
+              onClick={handleVisit}
+              onMouseEnter={(e) => { if (!(started && !unlocked)) e.currentTarget.style.filter = 'brightness(1.06)' }}
+              onMouseLeave={(e) => { if (!(started && !unlocked)) e.currentTarget.style.filter = 'none' }}
             >
-              <CloseIcon size={20} />
+              {started && !unlocked ? 'Session in progress…' : 'VISIT SPONSORED AD & UNLOCK APK'}
             </button>
           </div>
-          <p style={descStyle}>Click on the sponsored ad below and wait 30 seconds to unlock this application.</p>
-          <p style={instructionStyle}>Once you have visited the sponsored website, return here after 30 seconds to unlock your APK download.</p>
-          <button
-            type="button"
-            style={started && !unlocked ? disabledStyle : primaryStyle}
-            disabled={started && !unlocked}
-            onClick={handleVisit}
-            onMouseEnter={(e) => { if (!(started && !unlocked)) e.currentTarget.style.filter = 'brightness(1.06)' }}
-            onMouseLeave={(e) => { if (!(started && !unlocked)) e.currentTarget.style.filter = 'none' }}
-          >
-            {started && !unlocked ? 'Session in progress…' : 'VISIT SPONSORED AD & UNLOCK APK'}
-          </button>
         </div>
-      </div>
+      )}
     </div>
   )
 }
