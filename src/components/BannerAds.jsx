@@ -1,20 +1,24 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
-// Shared banner advertisement script URL. Loaded exactly once per page load
-// across every BannerAds instance via the module-level set below.
+// Shared banner advertisement script URL. Loaded exactly once per page load.
+// The provider's integration targets ONE specific container ID:
+//   container-933d5f0067c1367c92b417b9cf08d864
+// This single script URL supports a single banner placement per page load.
+// It does not provide a multi-placement API for independent container IDs.
 const BANNER_SCRIPT_SRC = 'https://bellnewyork.org/21/933d5f0067c1367c92b417b9cf08d864'
+const BANNER_CONTAINER_ID = 'container-933d5f0067c1367c92b417b9cf08d864'
+
+// Module-level guard so the external script is injected exactly once per page
+// load, even when BannerAds mounts for multiple APK cards in the same render.
 const bannerScriptLoaded = new Set()
 
-export default function BannerAds({ appSlug }) {
-  // Unique container IDs per placement so duplicate HTML IDs are never emitted.
-  // Each APK card gets its own pair of container IDs derived from its slug.
-  const safeSlug = String(appSlug).replace(/[^a-zA-Z0-9_-]/g, '-')
-  const slotId1 = `banner-${safeSlug}-1`
-  const slotId2 = `banner-${safeSlug}-2`
+// Module-level flag so the provider's container ID is emitted exactly once per
+// page. HTML IDs must be unique; emitting this ID on every APK card would be
+// invalid and only the first match would receive an ad anyway.
+let bannerContainerInserted = false
 
-  // Load the external banner script exactly once per page load. Marked in the
-  // set synchronously before creating the element to prevent race conditions
-  // when multiple BannerAds instances mount in the same render pass.
+export default function BannerAds() {
+  // Load the banner script exactly once per page load.
   useEffect(() => {
     if (bannerScriptLoaded.has(BANNER_SCRIPT_SRC)) return
     bannerScriptLoaded.add(BANNER_SCRIPT_SRC)
@@ -26,26 +30,28 @@ export default function BannerAds({ appSlug }) {
     document.head.appendChild(script)
   }, [])
 
+  // Emit the provider's exact container ID once per page so the script can
+  // find it via getElementById. Subsequent APK cards do not re-emit it.
+  const [shown] = useState(() => {
+    if (bannerContainerInserted) return false
+    bannerContainerInserted = true
+    return true
+  })
+
   return (
-    <div style={bannerRowStyle}>
-      <div style={bannerSlotStyle}>
-        <div id={slotId1} />
-      </div>
-      <div style={bannerSlotStyle}>
-        <div id={slotId2} />
-      </div>
+    <div style={bannerWrapperStyle}>
+      {shown && <div id={BANNER_CONTAINER_ID} style={bannerContainerStyle} />}
     </div>
   )
 }
 
-const bannerRowStyle = {
-  display: 'flex',
-  gap: '12px',
+const bannerWrapperStyle = {
   marginTop: '12px',
   marginBottom: '16px',
   width: '100%',
 }
-const bannerSlotStyle = {
-  flex: 1,
-  minWidth: 0,
+const bannerContainerStyle = {
+  display: 'block',
+  width: '100%',
+  minHeight: '280px',
 }
