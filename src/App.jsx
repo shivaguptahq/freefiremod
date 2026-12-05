@@ -31,8 +31,8 @@ function SpaRedirect() {
 }
 
 // Route-aware ad loader (single decision point).
-// Popunder: once per session on "/" and once per session on "/apk-store" listing.
-// Social bar: once per session total on "/" and on "/apk-store/<slug>" detail routes.
+// Popunder: once per session on "/", "/apk-store" listing, and "/apk-store/:slug" detail.
+// Social bar: once per session total on "/", "/apk-store" listing, and detail routes.
 function AdLoader() {
   const { pathname } = useLocation()
 
@@ -44,7 +44,8 @@ function AdLoader() {
 
     if (isHome) loadPopunderOnce('home')
     if (isStoreListing) loadPopunderOnce('store')
-    if (isHome || isAppDetail) loadSocialBarOnce()
+    if (isAppDetail) loadPopunderOnce('detail')
+    if (isHome || isStoreListing || isAppDetail) loadSocialBarOnce()
   }, [pathname])
 
   return null

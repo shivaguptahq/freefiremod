@@ -1,5 +1,5 @@
 // Centralized, route-aware ad manager.
-// - Popunder: once per browser session per page type (home/store listing).
+// - Popunder: once per browser session per page type (home/store listing/detail).
 // - Social Bar: once per browser session in total (home + app detail pages).
 // - Direct link/smartlink: opened only by STEP 1 of the app detail download button.
 //
@@ -13,6 +13,7 @@ const AD_PLAN = {
   popunder: {
     home: { route: '/', sessionKey: 'ads:popunder:home' },
     store: { route: '/apk-store', sessionKey: 'ads:popunder:store' },
+    detail: { route: '/apk-store/:slug', sessionKey: 'ads:popunder:detail' },
   },
   socialBar: {
     routes: ['/', '/apk-store/:slug'],
