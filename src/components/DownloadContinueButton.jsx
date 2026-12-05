@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { DownloadIcon, CloseIcon } from './Icons.jsx'
 import { openDirectLink } from './adManager.js'
 
+// Direct-link advertisement URL is configured in src/components/adManager.js
+// (AD_PLAN.sources.smartlink = https://ardance.org/4/16b41d6a8c2c73210625a87df50eebd2)
+// and opened via openDirectLink() below.
 const UNLOCK_SECONDS = 30
 
 function unlockKey(slug) {
@@ -16,7 +19,6 @@ function readClickedAt(slug) {
     const parsed = JSON.parse(raw)
     return parsed && typeof parsed.clickedAt === 'number' ? parsed.clickedAt : null
   } catch {
-    // localStorage unavailable: unlock state not persisted
     return null
   }
 }
@@ -33,7 +35,6 @@ function writeClickedAt(slug, ts) {
 function isUnlocked(slug) {
   const clickedAt = readClickedAt(slug)
   if (!clickedAt) return false
-  // Reliable timestamp comparison (not setTimeout-only) across refreshes/returns.
   return Date.now() - clickedAt >= UNLOCK_SECONDS * 1000
 }
 
@@ -49,12 +50,8 @@ export default function DownloadContinueButton({ compact = false, slug }) {
   const [started, setStarted] = useState(() => readClickedAt(slug) != null)
   const [remaining, setRemaining] = useState(UNLOCK_SECONDS)
 
-  // Unlock state is derived from persisted timestamps on every render so it
-  // survives refreshes and returns without relying exclusively on timers.
   const unlocked = isUnlocked(slug)
 
-  // Refresh the displayed countdown while locked. The unlock decision itself
-  // uses timestamp comparison above, so this only drives the readout.
   useEffect(() => {
     if (unlocked || !started) return undefined
     const timer = setInterval(() => setRemaining(remainingSeconds(slug)), 1000)
@@ -209,9 +206,11 @@ export default function DownloadContinueButton({ compact = false, slug }) {
     setModalOpen(false)
   }
 
+  // Opens the direct-link advertisement synchronously inside the user click
+  // event (avoids popup blockers), records the unlock timestamp, then closes
+  // the popup. Guarded so a second click cannot re-trigger the ad.
   function handleVisit() {
-    // Prevent duplicate advertisement redirects for an in-progress session.
-    if (started && !unlocked) {
+    if (started) {
       closeModal()
       return
     }
@@ -224,14 +223,11 @@ export default function DownloadContinueButton({ compact = false, slug }) {
 
   function handleDownloadClick() {
     if (unlocked) {
-      // Unlocked: go to the existing real download section (no ad, no popup).
       scrollToRealDownload()
       return
     }
-    // Locked: open the unlock modal (no ad triggered yet).
-    if (!started) {
-      setModalOpen(true)
-    }
+    // Locked: open the unlock modal. No ad is triggered yet.
+    setModalOpen(true)
   }
 
   const buttonLabel = unlocked ? 'DOWNLOAD APK' : 'UNLOCK APK'
@@ -251,7 +247,7 @@ export default function DownloadContinueButton({ compact = false, slug }) {
       </button>
       {!unlocked && (
         <p style={hintStyle}>
-          {started ? `Please wait ${remaining} more seconds to unlock your APK.` : 'Click to start the 30-second unlock.'}
+          {started ? `Please wait ${remaining} more seconds to unlock this application.` : 'Click to start the 30-second unlock.'}
         </p>
       )}
       <div
@@ -268,7 +264,7 @@ export default function DownloadContinueButton({ compact = false, slug }) {
           onClick={(event) => event.stopPropagation()}
         >
           <div style={headerStyle}>
-            <h2 style={modalTitleStyle}>Unlock Your APK</h2>
+            <h2 style={modalTitleStyle}>Unlock This Application</h2>
             <button
               type="button"
               style={closeStyle}
@@ -278,8 +274,8 @@ export default function DownloadContinueButton({ compact = false, slug }) {
               <CloseIcon size={20} />
             </button>
           </div>
-          <p style={descStyle}>Visit our partner website and stay there for 30 seconds to unlock your APK download.</p>
-          <p style={instructionStyle}>Click the button below, visit the website, and wait for 30 seconds. Once completed, return here to unlock your download.</p>
+          <p style={descStyle}>Click on the sponsored ad below and wait 30 seconds to unlock this application.</p>
+          <p style={instructionStyle}>Once you have visited the sponsored website, return here after 30 seconds to unlock your APK download.</p>
           <button
             type="button"
             style={started && !unlocked ? disabledStyle : primaryStyle}
@@ -288,7 +284,7 @@ export default function DownloadContinueButton({ compact = false, slug }) {
             onMouseEnter={(e) => { if (!(started && !unlocked)) e.currentTarget.style.filter = 'brightness(1.06)' }}
             onMouseLeave={(e) => { if (!(started && !unlocked)) e.currentTarget.style.filter = 'none' }}
           >
-            {started && !unlocked ? 'Session in progress…' : 'VISIT SITE & UNLOCK APK'}
+            {started && !unlocked ? 'Session in progress…' : 'VISIT SPONSORED AD & UNLOCK APK'}
           </button>
         </div>
       </div>
