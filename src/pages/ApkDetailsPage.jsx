@@ -253,7 +253,7 @@ const metaGridStyle = {
           </section>
 
           <section style={sectionStyle} aria-label="Download">
-            <DownloadContinueButton compact={isTiny} />
+            <DownloadContinueButton compact={isTiny} slug={slug} />
           </section>
 
           <section style={sectionStyle} aria-label={`${app.title} screenshots`}>
