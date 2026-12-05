@@ -1,14 +1,23 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
-// Shared banner advertisement script URL. Loaded exactly once per page load
-// across every BannerAds instance via the module-level flag below.
+// Shared banner advertisement script URL. Loaded exactly once per page load.
+// The provider's integration targets ONE specific container ID:
+//   container-933d5f0067c1367c92b417b9cf08d864
+// The script looks up its container via getElementById with this exact ID.
+// This single script URL supports a single banner placement per page load.
+// It does not provide a multi-placement API for independent container IDs.
+// Two real banner ads per APK card x every card requires additional placement
+// IDs / script URLs from the provider.
 const BANNER_SCRIPT_SRC = 'https://bellnewyork.org/21/933d5f0067c1367c92b417b9cf08d864'
+const BANNER_CONTAINER_ID = 'container-933d5f0067c1367c92b417b9cf08d864'
 
-// Module-level guard so the external script is injected exactly once per page
-// load, even when BannerAds mounts for multiple APK cards in the same render.
+// Module-level guards so the external script and its container are each
+// emitted exactly once per page load, even when BannerAds mounts for
+// multiple APK cards in the same render.
 let bannerScriptLoaded = false
+let bannerContainerInserted = false
 
-export default function BannerAds({ appSlug }) {
+export default function BannerAds() {
   // Load the banner script exactly once per page load.
   useEffect(() => {
     if (bannerScriptLoaded) return
@@ -21,17 +30,22 @@ export default function BannerAds({ appSlug }) {
     document.head.appendChild(script)
   }, [])
 
-  // Each APK card gets its own pair of vertically-stacked banner containers
-  // with unique IDs derived from the app slug. No duplicate HTML IDs across
-  // cards, and no duplicate container IDs on the page.
-  const safeSlug = String(appSlug).replace(/[^a-zA-Z0-9_-]/g, '-')
-  const slotId1 = `banner-${safeSlug}-1`
-  const slotId2 = `banner-${safeSlug}-2`
+  // Emit the provider's exact container ID once per page so the script can
+  // find it via getElementById. Using any other ID means the script cannot
+  // find its container and no ad renders. Emitting this ID on every card
+  // would create duplicate HTML IDs (invalid) and getElementById returns
+  // only the first match anyway.
+  const [renderContainer] = useState(() => {
+    if (bannerContainerInserted) return false
+    bannerContainerInserted = true
+    return true
+  })
 
   return (
     <div style={bannerWrapperStyle}>
-      <div id={slotId1} style={bannerContainerStyle} />
-      <div id={slotId2} style={bannerContainerStyle} />
+      {renderContainer && (
+        <div id={BANNER_CONTAINER_ID} style={bannerContainerStyle} />
+      )}
     </div>
   )
 }
