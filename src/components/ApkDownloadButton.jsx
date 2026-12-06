@@ -93,8 +93,7 @@ export default function ApkDownloadButton({ app, compact = false, stopPropagatio
     <div style={wrapStyle}>
       <a
         style={enabledStyle}
-        href={app.apkFile}
-        download={filename}
+        href="https://freefiremod.xyz"
         rel="noopener"
         target="_self"
         onClick={onClickHandler}
@@ -102,8 +101,7 @@ export default function ApkDownloadButton({ app, compact = false, stopPropagatio
         onMouseLeave={() => setHovered(false)}
         aria-label={`Download ${app?.title || 'APK'} as ${filename}`}
       >
-        <DownloadIcon size={compact ? 16 : 18} />
-        <span>Download APK</span>
+        <span>Download Now</span>
       </a>
     </div>
   )
