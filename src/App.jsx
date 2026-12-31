@@ -1,4 +1,4 @@
-﻿import { useEffect } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import SiteLayout from './components/SiteLayout.jsx'
 import Home from './pages/Home.jsx'
@@ -11,7 +11,7 @@ import PrivacyPolicyPage from './pages/PrivacyPolicyPage.jsx'
 import DisclaimerPage from './pages/DisclaimerPage.jsx'
 import DmcaPage from './pages/DmcaPage.jsx'
 import { initBackgroundAudio } from './components/backgroundAudio.js'
-import { loadPopunderOnce, loadSocialBarOnce } from './components/adManager.js'
+import { loadPopunderOnce, loadInPagePushOnce, loadVignetteOnce, isPushAnswered } from './components/adManager.js'
 
 function LegacyStoreRedirect() {
   const { slug } = useParams()
@@ -30,23 +30,26 @@ function SpaRedirect() {
   return null
 }
 
-// Route-aware ad loader (single decision point).
-// Popunder: once per session on "/", "/apk-store" listing, and "/apk-store/:slug" detail.
-// Social bar: once per session total on "/", "/apk-store" listing, and detail routes.
 function AdLoader() {
   const { pathname } = useLocation()
+  const [pushAnswered, setPushAnswered] = useState(isPushAnswered())
 
   useEffect(() => {
+    const handler = () => setPushAnswered(true)
+    window.addEventListener('ads:push-answered', handler)
+    return () => window.removeEventListener('ads:push-answered', handler)
+  }, [])
+
+  useEffect(() => {
+    if (!pushAnswered) return
     const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '') || '/'
-    const isHome = normalized === '/'
     const isStoreListing = normalized === '/apk-store'
     const isAppDetail = /^\/apk-store\/[^/]+$/.test(normalized)
 
-    if (isHome) loadPopunderOnce('home')
-    if (isStoreListing) loadPopunderOnce('store')
-    if (isAppDetail) loadPopunderOnce('detail')
-    if (isHome || isStoreListing || isAppDetail) loadSocialBarOnce()
-  }, [pathname])
+    loadPopunderOnce()
+    loadInPagePushOnce()
+    if (isStoreListing || isAppDetail) loadVignetteOnce()
+  }, [pathname, pushAnswered])
 
   return null
 }

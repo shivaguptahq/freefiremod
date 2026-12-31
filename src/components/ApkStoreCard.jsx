@@ -2,7 +2,6 @@
 import { Link } from 'react-router-dom'
 import { getFallbackIcon } from '../data/apkStore.js'
 import ApkDownloadButton from './ApkDownloadButton.jsx'
-import BannerAds from './BannerAds.jsx'
 import useViewportWidth from './useViewportWidth.js'
 import { apkColors, getApkLayout } from './apkStoreStyles.js'
 
@@ -81,7 +80,6 @@ export default function ApkStoreCard({ app }) {
           <ApkDownloadButton app={app} compact stopPropagation navigateOnly detailPath={detailPath} />
         </div>
       </article>
-      <BannerAds />
     </>
   )
 }

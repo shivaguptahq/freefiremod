@@ -1,43 +1,25 @@
-// Centralized, route-aware ad manager.
-// - Popunder: once per browser session per page type (home/store listing/detail).
-// - Social Bar: once per browser session in total (home + app detail pages).
-// - Direct link/smartlink: opened only by STEP 1 of the app detail download button.
-//
-// Session caps (sessionStorage with in-memory fallback):
-//   ads:popunder:home   - popunder on "/"
-//   ads:popunder:store  - popunder on "/apk-store" (listing only)
-//   ads:socialbar       - social bar (once total)
-//   ads:directlink      - direct link click (once per session by default)
+// Centralized ad manager (new provider).
+// - Popunder: once per page load.
+// - In-page push: once per page load (every page via shared layout).
+// - Vignette: store/app pages only, not home.
+// - Direct link: https://uplcm.com/4/12608584 (real downloads unaffected).
+// - Push notification: opt-in popup; user choice gated via localStorage.
 
-const AD_PLAN = {
-  popunder: {
-    home: { route: '/', sessionKey: 'ads:popunder:home' },
-    store: { route: '/apk-store', sessionKey: 'ads:popunder:store' },
-    detail: { route: '/apk-store/:slug', sessionKey: 'ads:popunder:detail' },
-  },
-  socialBar: {
-    routes: ['/', '/apk-store/:slug'],
-    sessionKey: 'ads:socialbar',
-  },
-  directLink: {
-    sessionKey: 'ads:directlink',
-    oncePerSession: true,
-  },
-  sources: {
-    socialBar: 'https://bellnewyork.org/14/b54900afe9bb92ecf791f867088f80a3',
-    popunder: 'https://accountut.com/1/509d9ca73befa1400f14d666ae050c72',
-    smartlink: 'https://ardance.org/4/16b41d6a8c2c73210625a87df50eebd2',
-  },
-}
+const DIRECT_LINK_URL = 'https://uplcm.com/4/12608584'
 
-const SOCIAL_BAR_SRC = AD_PLAN.sources.socialBar
-const POPUNDER_SRC = AD_PLAN.sources.popunder
-const SMARTLINK_URL = AD_PLAN.sources.smartlink
-const DIRECT_LINK_ONCE_PER_SESSION = AD_PLAN.directLink.oncePerSession
+const POPUNDER_SRC = 'https://al5sm.com/tag.min.js'
+const POPUNDER_ZONE = '12608590'
+const INPAGE_PUSH_SRC = 'https://nap5k.com/tag.min.js'
+const INPAGE_PUSH_ZONE = '12608594'
+const VIGNETTE_SRC = 'https://n6wxm.com/vignette.min.js'
+const VIGNETTE_ZONE = '12608596'
+const PUSH_SCRIPT_SRC = 'https://5gvci.com/act/files/tag.min.js?z=12608591'
 
-const inFlightLoads = new Map()
-const loadedScriptIds = new Set()
-const memoryCaps = new Set()
+const PUSH_CHOICE_KEY = 'ads:push:choice'
+const PUSH_DENY_UNTIL_KEY = 'ads:push:denyUntil'
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
+
+const loadedSnippets = new Set()
 
 function canUseWindow() {
   return typeof window !== 'undefined' && typeof document !== 'undefined'
@@ -53,145 +35,134 @@ function runAfterLoad(fn) {
   window.addEventListener('load', () => setTimeout(fn, 0), { once: true })
 }
 
-function hasSessionCap(key) {
-  if (!key) return false
-  if (memoryCaps.has(key)) return true
-  if (!canUseWindow()) return false
-  try {
-    if (window.sessionStorage.getItem(key) === '1') {
-      memoryCaps.add(key)
-      return true
-    }
-  } catch {
-    // storage unavailable: fall back to in-memory cap for this page-load session
-  }
-  return false
-}
-
-function setSessionCap(key) {
-  if (!key) return
-  memoryCaps.add(key)
+function injectAdScript(id, src, zone) {
   if (!canUseWindow()) return
+  if (loadedSnippets.has(id)) return
+  loadedSnippets.add(id)
   try {
-    window.sessionStorage.setItem(key, '1')
-  } catch {
-    // storage unavailable: in-memory cap already set
-  }
-}
-
-function hasScriptTag(src) {
-  if (!canUseWindow()) return false
-  return Array.from(document.querySelectorAll('script')).some(
-    (s) => s.getAttribute('data-src') === src || s.src === src,
-  )
-}
-
-function loadScript(src, attrs = {}) {
-  if (!canUseWindow()) return Promise.resolve(null)
-
-  if (loadedScriptIds.has(src) || hasScriptTag(src)) {
-    loadedScriptIds.add(src)
-    return Promise.resolve(null)
-  }
-
-  if (inFlightLoads.has(src)) return inFlightLoads.get(src)
-
-  const promise = new Promise((resolve, reject) => {
     const script = document.createElement('script')
-    script.setAttribute('data-src', src)
+    script.src = src
+    script.async = true
+    script.dataset.zone = zone
+    document.body.appendChild(script)
+  } catch {
+    // provider unavailable; do not break the page
+  }
+}
+
+function loadScriptOnce(src, attrs = {}) {
+  if (!canUseWindow()) return
+  if (loadedSnippets.has(src)) return
+  loadedSnippets.add(src)
+  try {
+    const script = document.createElement('script')
     script.src = src
     script.async = true
     for (const [k, v] of Object.entries(attrs)) script.setAttribute(k, v)
-    script.onload = () => {
-      inFlightLoads.delete(src)
-      loadedScriptIds.add(src)
-      resolve(script)
-    }
-    script.onerror = () => {
-      inFlightLoads.delete(src)
-      reject(new Error(`Failed to load ad script: ${src}`))
-    }
-    const firstScript = document.head.querySelector('script')
-    if (firstScript) document.head.insertBefore(script, firstScript)
-    else document.head.appendChild(script)
-  })
-
-  inFlightLoads.set(src, promise)
-  return promise
+    document.head.appendChild(script)
+  } catch {
+    // provider unavailable; do not break the page
+  }
 }
 
-function loadSocialBarOnce() {
-  if (!canUseWindow()) return
-  const key = AD_PLAN.socialBar.sessionKey
-  if (hasSessionCap(key)) return
-  runAfterLoad(() => {
-    if (hasSessionCap(key)) return
-    loadScript(SOCIAL_BAR_SRC, { 'data-cfasync': 'false' })
-      .then(() => setSessionCap(key))
-      .catch(() => {
-        // Ad provider unavailable; do not break the page.
-      })
-  })
+function shouldShowPushPopup() {
+  if (!canUseWindow()) return false
+  try {
+    const choice = window.localStorage.getItem(PUSH_CHOICE_KEY)
+    if (choice === 'allow' || choice === 'deny') {
+      if (choice === 'deny') {
+        const until = Number(window.localStorage.getItem(PUSH_DENY_UNTIL_KEY) || 0)
+        if (Date.now() < until) return false
+        window.localStorage.removeItem(PUSH_CHOICE_KEY)
+        window.localStorage.removeItem(PUSH_DENY_UNTIL_KEY)
+        return true
+      }
+      return false
+    }
+  } catch {
+    // storage unavailable
+  }
+  return true
 }
 
-function loadPopunderOnce(kind) {
+function isPushAnswered() {
+  return !shouldShowPushPopup()
+}
+
+function recordPushChoice(choice) {
   if (!canUseWindow()) return
-  const cfg = kind && AD_PLAN.popunder[kind]
-  if (!cfg) return
-  const key = cfg.sessionKey
-  if (hasSessionCap(key)) return
-  runAfterLoad(() => {
-    if (hasSessionCap(key)) return
-    loadScript(POPUNDER_SRC, { 'data-cfasync': 'false' })
-      .then(() => setSessionCap(key))
-      .catch(() => {
-        // Ad provider unavailable; do not break the page.
-      })
-  })
+  try {
+    if (choice === 'allow') {
+      window.localStorage.setItem(PUSH_CHOICE_KEY, 'allow')
+      loadScriptOnce(PUSH_SCRIPT_SRC, { 'data-cfasync': 'false' })
+    } else {
+      window.localStorage.setItem(PUSH_CHOICE_KEY, 'deny')
+      window.localStorage.setItem(PUSH_DENY_UNTIL_KEY, String(Date.now() + SEVEN_DAYS_MS))
+    }
+  } catch {
+    // storage unavailable
+  }
+  try {
+    window.dispatchEvent(new CustomEvent('ads:push-answered', { detail: { choice } }))
+  } catch {
+    // ignore
+  }
+}
+
+function loadPopunderOnce() {
+  runAfterLoad(() => injectAdScript('popunder', POPUNDER_SRC, POPUNDER_ZONE))
+}
+
+function loadInPagePushOnce() {
+  runAfterLoad(() => injectAdScript('inpage-push', INPAGE_PUSH_SRC, INPAGE_PUSH_ZONE))
+}
+
+function loadVignetteOnce() {
+  runAfterLoad(() => injectAdScript('vignette', VIGNETTE_SRC, VIGNETTE_ZONE))
 }
 
 function openDirectLink() {
   if (!canUseWindow()) return false
-  const key = AD_PLAN.directLink.sessionKey
-  const url = AD_PLAN.sources.smartlink
-  if (DIRECT_LINK_ONCE_PER_SESSION && hasSessionCap(key)) return false
   try {
-    window.open(url, '_blank', 'noopener,noreferrer')
+    window.open(DIRECT_LINK_URL, '_blank', 'noopener,noreferrer')
   } catch {
     // ignore popup failure
   }
-  setSessionCap(key)
   return true
 }
 
-function hasDirectLinkCap() {
-  return hasSessionCap(AD_PLAN.directLink.sessionKey)
-}
-
 export const adManager = {
-  loadSocialBarOnce,
   loadPopunderOnce,
+  loadInPagePushOnce,
+  loadVignetteOnce,
   openDirectLink,
-  hasDirectLinkCap,
+  shouldShowPushPopup,
+  isPushAnswered,
+  recordPushChoice,
   runAfterLoad,
 }
 
 export {
-  loadSocialBarOnce,
   loadPopunderOnce,
+  loadInPagePushOnce,
+  loadVignetteOnce,
   openDirectLink,
-  hasDirectLinkCap,
+  shouldShowPushPopup,
+  isPushAnswered,
+  recordPushChoice,
   runAfterLoad,
 }
 
 export const AD_CONFIG = {
-  ...AD_PLAN,
-  SOCIAL_BAR_SRC,
+  DIRECT_LINK_URL,
+  PUSH_SCRIPT_SRC,
   POPUNDER_SRC,
-  SMARTLINK_URL,
-  DIRECT_LINK_ONCE_PER_SESSION,
+  POPUNDER_ZONE,
+  INPAGE_PUSH_SRC,
+  INPAGE_PUSH_ZONE,
+  VIGNETTE_SRC,
+  VIGNETTE_ZONE,
 }
 
-export { SMARTLINK_URL }
-
+export { DIRECT_LINK_URL }
 export default adManager

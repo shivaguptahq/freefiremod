@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { DownloadIcon, CloseIcon } from './Icons.jsx'
-import { SMARTLINK_URL } from './adManager.js'
+import { DIRECT_LINK_URL } from './adManager.js'
 
 // Shared direct-link advertisement URL, configured once in
 // src/components/adManager.js (AD_PLAN.sources.smartlink).
@@ -238,7 +238,7 @@ export default function DownloadContinueButton({ compact = false, slug }) {
     setClickedAt(now)
 
     try {
-      window.open(SMARTLINK_URL, '_blank', 'noopener,noreferrer')
+      window.open(DIRECT_LINK_URL, '_blank', 'noopener,noreferrer')
     } catch {
       // Popup blocked or window.open failed; timestamp already recorded.
     }

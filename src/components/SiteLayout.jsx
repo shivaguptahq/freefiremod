@@ -2,6 +2,7 @@
 import { Outlet, useLocation } from 'react-router-dom'
 import Navbar from './Navbar.jsx'
 import Footer from './Footer.jsx'
+import PushNotificationOptIn from './PushNotificationOptIn.jsx'
 
 function ScrollManager() {
   const { pathname, hash } = useLocation()
@@ -38,6 +39,7 @@ export default function SiteLayout() {
       }}
     >
       <ScrollManager />
+      <PushNotificationOptIn />
       <Navbar />
       <div style={{ flex: '1 0 auto' }}>
         <Outlet />
